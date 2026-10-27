@@ -4,8 +4,12 @@
 import EditorsUI
 import UIKit
 
-/// The app's root: Recents and Browse of the Files app. Opens a document as a copy, read-only.
+/// The app's root: Recents and Browse of the Files app. Opens documents in place and saves them
+/// back (autosave, and when the editor closes).
 final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDocumentBrowserViewControllerDelegate {
+
+    /// The engine holds one document at a time: the shown one is saved and closed before the next opens
+    private var current: (document: Document, editor: EditorViewController)?
 
     init() {
         super.init(forOpening: nil)
@@ -20,42 +24,41 @@ final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDo
         if let url = documentURLs.first { open(url) }
     }
 
-    /// Copies the document with a coordinated read (a file provider may download it first) and shows the copy.
     func open(_ url: URL) {
-        let accessing = url.startAccessingSecurityScopedResource()
-        let intent = NSFileAccessIntent.readingIntent(with: url)
-        NSFileCoordinator().coordinate(with: [intent], queue: OperationQueue()) { [weak self] error in
-            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-            // ponytail: copies stay in tmp until iOS purges it; remove them on close when saving comes (M2)
-            let copy = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).appendingPathComponent(url.lastPathComponent)
-            var failure = error
-            if failure == nil {
-                do {
-                    try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try FileManager.default.copyItem(at: intent.url, to: copy)
-                } catch {
-                    failure = error
-                }
-            }
-            DispatchQueue.main.async { self?.show(copy, of: url, failure: failure) }
-        }
-    }
-
-    private func show(_ copy: URL, of url: URL, failure: Error?) {
-        let presented: UIViewController
-        if let failure {
-            let alert = UIAlertController(title: String(localized: "Can't open “\(url.lastPathComponent)”"),
-                                          message: failure.localizedDescription, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
-            presented = alert
-        } else {
-            let navigation = UINavigationController(rootViewController: EditorViewController(fileURL: copy))
-            navigation.modalPresentationStyle = .fullScreen
-            presented = navigation
+        closeCurrent { [weak self] in
+            let document = Document(fileURL: url)
+            document.open { success in self?.show(document, opened: success) }
         }
         // A document opened from another app replaces the one shown
         dismiss(animated: false)
-        present(presented, animated: true)
+    }
+
+    private func show(_ document: Document, opened: Bool) {
+        guard opened else {
+            let alert = UIAlertController(title: String(localized: "Can't open “\(document.fileURL.lastPathComponent)”"),
+                                          message: nil, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
+            present(alert, animated: true)
+            return
+        }
+        let editor = EditorViewController(fileURL: document.fileURL)
+        editor.onChange = { document.updateChangeCount(.done) }
+        editor.onClose = { [weak self] in self?.closeCurrent {} }
+        document.write = { try editor.save(to: $0) }
+        current = (document, editor)
+        let navigation = UINavigationController(rootViewController: editor)
+        navigation.modalPresentationStyle = .fullScreen
+        present(navigation, animated: true)
+    }
+
+    /// Saves the shown document if it changed, then closes it in the engine.
+    private func closeCurrent(then next: @escaping () -> Void) {
+        guard let current else { return next() }
+        self.current = nil
+        current.document.close { _ in
+            current.document.write = nil
+            current.editor.close()
+            next()
+        }
     }
 }

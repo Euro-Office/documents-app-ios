@@ -2,7 +2,7 @@
 
 The Euro-Office iOS app (in progress): the app shell around the native editors of [editors-ios](https://github.com/Euro-Office/editors-ios), the counterpart of [documents-app-android](https://github.com/Euro-Office/documents-app-android). Both are submodules of [MobileEditors](https://github.com/Euro-Office/MobileEditors).
 
-So far a viewer: the document browser (Recents and Browse of the Files app) opens docx, xlsx, pptx, pdf, odt, ods, odp, doc, xls, ppt, rtf, txt and csv read-only.
+The document browser (Recents and Browse of the Files app) opens docx, xlsx, pptx, pdf, odt, ods, odp, doc, xls, ppt, rtf, txt and csv in place (`Document`, a `UIDocument`). Text in documents and presentations can be edited in the formats the engine writes; changes are saved by autosave and when the editor closes. Spreadsheets, PDFs and the old formats are read-only.
 
 ## Building
 
@@ -23,3 +23,5 @@ Debug builds open a file directly with the launch argument `-EOOpenFile <path>` 
 ```sh
 xcrun simctl launch booted eu.eurooffice.documents -EOOpenFile "$PWD/../document-templates/sample/sample.docx"
 ```
+
+`-EOTypeText <text>` then types at the start of the document as the keyboard does, and `-EOSelectTyped YES` selects it and shows the edit menu. The document is saved in place: use a copy.

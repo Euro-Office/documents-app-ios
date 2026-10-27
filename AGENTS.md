@@ -6,7 +6,7 @@ documents-app-ios is the Euro-Office iOS app's shell: the Xcode project, the doc
 
 Only the shell. The editors' UI and the engine's binding belong to editors-ios; the engine itself to editors-engine.
 
-The contract with the editors is editors-ios' public API (`EditorViewController(fileURL:)` so far): change both repos together.
+The contract with the editors is editors-ios' public API (`EditorViewController(fileURL:)`, `onChange`, `save(to:)`, `onClose`, `close()`): change both repos together.
 
 The Xcode project is written by hand: its sources are a synchronized folder (`Documents/`), so adding a file needs no change to `project.pbxproj`.
 
