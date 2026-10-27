@@ -6,7 +6,8 @@
 # converted file's first printed page (spreadsheets as printed, not their whole sheet), with
 # editors-engine's eo-render:
 #   templates.sh <runtime dir with eo-render> <templates dir> <output dir> [compare dir]
-# The templates dir is document-corpus' samples/. Templates whose originals render badly are left out.
+# The templates dir is document-corpus' samples/. Left out: business-model-canvas (its print layout
+# loses the headers) and triangle (it needs the font Agdasima, which isn't bundled).
 # With a compare dir, the originals' first pages go there too, to check the conversion.
 set -eu
 runtime=$1 templates=$2 out=$3 compare=${4:-}
@@ -25,7 +26,7 @@ thumbnail() {
 for source in "$templates"/nextcloud-template-*.od[tsp]; do
     name=$(basename "$source"); name=${name#nextcloud-template-}
     case $name in
-        diagram-and-table.ods | business-model-canvas.ods | triangle.odp) continue ;;
+        business-model-canvas.ods | triangle.odp) continue ;;
     esac
     case $name in
         *.odt) target=${name%.odt}.docx ;;
