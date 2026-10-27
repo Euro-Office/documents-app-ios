@@ -10,8 +10,19 @@
 		E0000000000000000000000C /* EditorsUI in Frameworks */ = {isa = PBXBuildFile; productRef = E0000000000000000000000B /* EditorsUI */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		E0000000000000000000001E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E00000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E00000000000000000000007;
+			remoteInfo = Documents;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		E00000000000000000000004 /* Documents.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Documents.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E00000000000000000000016 /* DocumentsUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DocumentsUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -33,6 +44,11 @@
 			path = Documents;
 			sourceTree = "<group>";
 		};
+		E00000000000000000000017 /* DocumentsUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DocumentsUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -44,6 +60,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E00000000000000000000019 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -51,6 +74,7 @@
 			isa = PBXGroup;
 			children = (
 				E00000000000000000000005 /* Documents */,
+				E00000000000000000000017 /* DocumentsUITests */,
 				E00000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -59,6 +83,7 @@
 			isa = PBXGroup;
 			children = (
 				E00000000000000000000004 /* Documents.app */,
+				E00000000000000000000016 /* DocumentsUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -91,6 +116,26 @@
 			productReference = E00000000000000000000004 /* Documents.app */;
 			productType = "com.apple.product-type.application";
 		};
+		E0000000000000000000001A /* DocumentsUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E0000000000000000000001B /* Build configuration list for PBXNativeTarget "DocumentsUITests" */;
+			buildPhases = (
+				E00000000000000000000018 /* Sources */,
+				E00000000000000000000019 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E0000000000000000000001F /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				E00000000000000000000017 /* DocumentsUITests */,
+			);
+			name = DocumentsUITests;
+			productName = DocumentsUITests;
+			productReference = E00000000000000000000016 /* DocumentsUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -103,6 +148,10 @@
 				TargetAttributes = {
 					E00000000000000000000007 = {
 						CreatedOnToolsVersion = 27.1;
+					};
+					E0000000000000000000001A = {
+						CreatedOnToolsVersion = 27.1;
+						TestTargetID = E00000000000000000000007;
 					};
 				};
 			};
@@ -124,6 +173,7 @@
 			projectRoot = "";
 			targets = (
 				E00000000000000000000007 /* Documents */,
+				E0000000000000000000001A /* DocumentsUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -180,6 +230,13 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		E00000000000000000000018 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		E00000000000000000000008 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -188,6 +245,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		E0000000000000000000001F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E00000000000000000000007 /* Documents */;
+			targetProxy = E0000000000000000000001E /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		E00000000000000000000011 /* Debug */ = {
@@ -284,6 +349,36 @@
 			};
 			name = Release;
 		};
+		E0000000000000000000001C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4HRM252ABU;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = eu.eurooffice.documents.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Documents;
+			};
+			name = Debug;
+		};
+		E0000000000000000000001D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4HRM252ABU;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = eu.eurooffice.documents.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Documents;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -301,6 +396,15 @@
 			buildConfigurations = (
 				E00000000000000000000014 /* Debug */,
 				E00000000000000000000015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E0000000000000000000001B /* Build configuration list for PBXNativeTarget "DocumentsUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E0000000000000000000001C /* Debug */,
+				E0000000000000000000001D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

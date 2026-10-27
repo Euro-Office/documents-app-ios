@@ -34,3 +34,14 @@ xcrun simctl launch booted eu.eurooffice.documents -EOOpenFile "$PWD/../document
 `-EOCreate <docx|xlsx|pptx|template file name>` (e.g. `letter.docx`) creates a document in the app's folder and opens it; `-EOShowNew YES` shows the choice of what to create and `-EOShowTemplates YES` the template gallery.
 
 `-EOTypeText <text>` then types at the start of the document as the keyboard does, and `-EOSelectTyped YES` selects it and shows the edit menu. The document is saved in place: use a copy.
+
+## UI tests
+
+`DocumentsUITests` touches the app as a user does: zoom in the viewer, typing and saving, the edit menu and undo, new documents and templates, read-only spreadsheets. The tests open copies of document-templates' samples, `../document-templates/sample` as in MobileEditors' checkout, or `EO_SAMPLES_DIR`:
+
+```sh
+TEST_RUNNER_EO_SAMPLES_DIR=<document-templates>/sample xcodebuild test -project Documents.xcodeproj -scheme Documents \
+    -destination 'platform=iOS Simulator,name=iPhone 15 Pro,OS=17.5' -resultBundlePath ui-tests.xcresult
+```
+
+`-only-testing:DocumentsUITests/DocumentsUITests/testTypingIsSaved` runs one test. The tests attach screenshots of their steps: `xcrun xcresulttool export attachments --path ui-tests.xcresult --output-path <folder>`.
