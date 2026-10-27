@@ -1,0 +1,18 @@
+Templates
+
+The templates are converted from Nextcloud's example templates,
+https://github.com/nextcloud/example-files, licensed under CC0-1.0
+(https://creativecommons.org/publicdomain/zero/1.0/). Authors:
+https://github.com/nextcloud/example-files/blob/master/Templates%20credits.md
+
+Except:
+
+Gotong Royong by Rania Amina,
+https://lumbung.gimpscape.org/libreoffice/gotong-royong-by-rania-amina/
+licensed under CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+Converted to PowerPoint format.
+
+Yellow Idea by Dwi Alita,
+https://lumbung.gimpscape.org/libreoffice/yellow-idea-by-dwi-alita/
+licensed under CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+Converted to PowerPoint format.

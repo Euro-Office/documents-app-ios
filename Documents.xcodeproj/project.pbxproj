@@ -74,6 +74,7 @@
 				E00000000000000000000009 /* Frameworks */,
 				E0000000000000000000000E /* Resources */,
 				E0000000000000000000000D /* Copy the engine's runtime */,
+				E0000000000000000000000F /* Copy the blank documents and templates */,
 			);
 			buildRules = (
 			);
@@ -156,6 +157,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "# sdkjs, DoctRenderer.config and empty from EO_RUNTIME_DIR, fonts from EO_FONTS_DIR, into Runtime/\nset -eu\nruntime=\"${EO_RUNTIME_DIR:-/Users/julius/eo-build/runtime}\"\nfonts=\"${EO_FONTS_DIR:-/Users/julius/eo-build/EngineBench.swiftpm/App/TestData/fonts}\"\nout=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Runtime\"\nmkdir -p \"$out/fonts\"\nrsync -aL --delete \"$runtime/DoctRenderer.config\" \"$runtime/sdkjs\" \"$runtime/empty\" \"$out/\"\nrsync -aL --delete \"$fonts/\" \"$out/fonts/\"\n";
+		};
+		E0000000000000000000000F /* Copy the blank documents and templates */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy the blank documents and templates";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Blank documents (document-templates/new/<language>/new.*) into Blank/, templates with their thumbnails (tools/templates.sh) into Templates/\nset -eu\nblank=\"${EO_DOCUMENT_TEMPLATES_DIR:-/Users/julius/repos/euro-office/MobileEditors/document-templates/new}\"\ntemplates=\"${EO_TEMPLATES_DIR:-/Users/julius/eo-build/templates}\"\nout=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nmkdir -p \"$out/Blank\" \"$out/Templates\"\nrsync -aL --delete --include='*/' --include='new.docx' --include='new.xlsx' --include='new.pptx' --exclude='*' \"$blank/\" \"$out/Blank/\"\nrsync -aL --delete --include='*.docx' --include='*.xlsx' --include='*.pptx' --include='*.jpg' --exclude='*' \"$templates/\" \"$out/Templates/\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
