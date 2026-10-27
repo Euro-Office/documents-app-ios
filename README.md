@@ -4,6 +4,8 @@ The Euro-Office iOS app (in progress): the app shell around the native editors o
 
 The document browser (Recents and Browse of the Files app) opens docx, xlsx, pptx, pdf, odt, ods, odp, doc, xls, ppt, rtf, txt and csv in place (`Document`, a `UIDocument`). Text in documents and presentations can be edited in the formats the engine writes; changes are saved by autosave and when the editor closes. Spreadsheets, PDFs and the old formats are read-only.
 
+New documents come from the browser's "+" (into the folder shown), from Cmd-N (File > New on iPad) and from the Home Screen quick actions (both into the app's folder, On My iPhone): a blank document, spreadsheet or presentation in the user's language, or a template from the gallery. New documents open in edit mode.
+
 ## Building
 
 The project takes editors-ios' `Engine` package by relative path, `../editors-ios/Engine`, as in MobileEditors' checkout. Its frameworks must be built first (`Engine/build.sh` in editors-ios, with the iOS slices).
@@ -12,6 +14,11 @@ A build phase copies the engine's runtime into the app's `Runtime/` folder:
 
 - `EO_RUNTIME_DIR`: `DoctRenderer.config`, `sdkjs` and `empty`
 - `EO_FONTS_DIR`: the fonts (core-fonts; the app makes their index on the first launch)
+
+A second one copies the documents new ones start from:
+
+- `EO_DOCUMENT_TEMPLATES_DIR`: the blank documents, `document-templates/new` (`<language>/new.docx`, `.xlsx`, `.pptx`)
+- `EO_TEMPLATES_DIR`: the templates with their thumbnails (`<name>.docx.jpg`), made by `tools/templates.sh` from Nextcloud's example templates in [document-corpus](https://github.com/Euro-Office/document-corpus)' `samples/` with editors-engine's `eo-render` (about 5 minutes; not committed). The templates' licences are in `Documents/TemplateCredits.txt`, for the About screen
 
 ```sh
 xcodebuild -project Documents.xcodeproj -scheme Documents -destination 'platform=iOS Simulator,name=iPhone 15 Pro' \
@@ -23,5 +30,7 @@ Debug builds open a file directly with the launch argument `-EOOpenFile <path>` 
 ```sh
 xcrun simctl launch booted eu.eurooffice.documents -EOOpenFile "$PWD/../document-templates/sample/sample.docx"
 ```
+
+`-EOCreate <docx|xlsx|pptx|template file name>` (e.g. `letter.docx`) creates a document in the app's folder and opens it; `-EOShowNew YES` shows the choice of what to create and `-EOShowTemplates YES` the template gallery.
 
 `-EOTypeText <text>` then types at the start of the document as the keyboard does, and `-EOSelectTyped YES` selects it and shows the edit menu. The document is saved in place: use a copy.

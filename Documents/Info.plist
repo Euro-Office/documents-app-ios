@@ -182,6 +182,33 @@
 			</array>
 		</dict>
 	</dict>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>eu.eurooffice.documents.new.docx</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>New Document</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>doc.text</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>eu.eurooffice.documents.new.xlsx</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>New Spreadsheet</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>tablecells</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>eu.eurooffice.documents.new.pptx</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>New Presentation</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>play.rectangle</string>
+		</dict>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 </dict>
