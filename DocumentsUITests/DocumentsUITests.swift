@@ -187,11 +187,98 @@ final class DocumentsUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Calendar'")).firstMatch.waitForExistence(timeout: 10))
     }
 
-    func testSpreadsheetIsReadOnly() throws {
+    /// A number and a formula typed into the formula bar, Return moving down, are saved
+    func testSpreadsheetTypingIsSaved() throws {
+        let url = try open("xlsx")
+        app.buttons["editor.edit"].tap()
+        let name = app.staticTexts["cells.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "no formula bar")
+        let first = name.label
+        app.textFields["cells.formula"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        app.typeText("4242\n")
+        XCTAssertTrue(wait { name.label != first }, "Return didn't move")
+        app.typeText("=\(first)*2\n")
+        attach("typed")
+        app.buttons["editor.done"].tap()
+
+        app.buttons["editor.back"].tap()
+        let sheet = { (try? self.zipEntry(url, "xl/worksheets/sheet1.xml")) ?? "" }
+        XCTAssertTrue(wait(timeout: 30) { sheet().contains("<v>4242</v>") && sheet().contains("<f>\(first)*2</f>") }, "not saved")
+        XCTAssertTrue(sheet().contains("<v>8484</v>"), "not calculated")
+    }
+
+    /// A tap selects a cell, a double tap edits it, a tap on a column header selects the column
+    func testSpreadsheetSelection() throws {
         try open("xlsx")
-        XCTAssertFalse(app.buttons["editor.edit"].exists)
-        XCTAssertFalse(app.buttons["editor.readOnly"].isEnabled)
-        attach("read-only")
+        app.buttons["editor.edit"].tap()
+        let name = app.staticTexts["cells.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "no formula bar")
+        // Column A beside the row numbers: the sample's slicers and charts are right of it
+        let rows = app.descendants(matching: .any)["cells.rowHeaders"]
+        let cell = rows.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: 6, dy: 0))
+        cell.tap()
+        XCTAssertTrue(wait { name.label.hasPrefix("A") && name.label != "A1" }, "tap didn't select: \(name.label)")
+        let tapped = name.label
+        attach("selected")
+        cell.doubleTap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "double tap didn't edit")
+        XCTAssertEqual(tapped, name.label)
+        attach("editing")
+        app.buttons["cells.cancel"].tap()
+        XCTAssertTrue(wait { !self.app.keyboards.firstMatch.exists }, "keyboard stays")
+
+        let headers = app.descendants(matching: .any)["cells.columnHeaders"]
+        headers.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(wait { self.app.staticTexts["cells.name"].label.hasSuffix("1") }, "column not selected")
+        attach("column")
+        headers.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(menuItem("Add Column Before").waitForExistence(timeout: 10), "no column menu")
+        attach("column menu")
+    }
+
+    func testSpreadsheetAddsSheet() throws {
+        let url = try open("xlsx")
+        app.buttons["editor.edit"].tap()
+        let add = app.buttons["cells.addSheet"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "no sheet tabs")
+        add.tap()
+        let tab = app.buttons["cells.tab.1"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 30), "no new sheet")
+        attach("added")
+        // The active tab's menu renames it
+        tab.tap()
+        XCTAssertTrue(menuItem("Rename").waitForExistence(timeout: 10), "no sheet menu")
+        attach("sheet menu")
+        menuItem("Rename").tap()
+        let field = app.textFields["cells.sheetName"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "no rename")
+        field.buttons.firstMatch.tap()
+        field.typeText("Budget")
+        app.alerts.buttons["Rename"].tap()
+        XCTAssertTrue(wait { tab.label == "Budget" }, "not renamed")
+        app.buttons["editor.done"].tap()
+        app.buttons["editor.back"].tap()
+        XCTAssertTrue(wait(timeout: 30) { (try? self.zipEntry(url, "xl/workbook.xml"))?.contains("name=\"Budget\"") == true }, "not saved")
+    }
+
+    func testSpreadsheetInspectorFillsCell() throws {
+        let url = try open("xlsx")
+        let fills = { (try? self.zipEntry(url, "xl/styles.xml"))?.components(separatedBy: "<fill>").count ?? 0 }
+        let fillsBefore = fills()
+        app.buttons["editor.edit"].tap()
+        XCTAssertTrue(app.staticTexts["cells.name"].waitForExistence(timeout: 10), "no formula bar")
+        app.buttons["editor.format"].tap()
+        let fill = app.buttons["inspector.cellFill.FF0000"]
+        XCTAssertTrue(app.buttons["inspector.borders.all"].waitForExistence(timeout: 10), "no cell tab")
+        attach("cell tab")
+        if fill.exists { fill.tap() } else { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'inspector.cellFill.' AND identifier != 'inspector.cellFill.none'")).element(boundBy: 3).tap() }
+        app.buttons["inspector.borders.all"].tap()
+        attach("filled")
+        app.buttons["inspector.close"].tap()
+        app.buttons["editor.done"].tap()
+        app.buttons["editor.back"].tap()
+        XCTAssertTrue(wait(timeout: 30) { fills() > fillsBefore }, "fill not saved")
     }
 
     func testTitleMenuExports() throws {
