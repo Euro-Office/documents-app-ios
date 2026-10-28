@@ -281,6 +281,132 @@ final class DocumentsUITests: XCTestCase {
         XCTAssertTrue(wait(timeout: 30) { fills() > fillsBefore }, "fill not saved")
     }
 
+    /// Dragging along the row headers selects rows, it doesn't resize one (their edges are close)
+    func testSpreadsheetDragSelectsRows() throws {
+        try open("xlsx")
+        app.buttons["editor.edit"].tap()
+        let rows = app.descendants(matching: .any)["cells.rowHeaders"]
+        XCTAssertTrue(rows.waitForExistence(timeout: 10), "no headers")
+        let start = rows.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 80)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        attach("rows")
+        // The last row is selected too: a tap on it shows the rows' menu
+        start.withOffset(CGVector(dx: 0, dy: 80)).tap()
+        XCTAssertTrue(menuItem("Add Row Above").waitForExistence(timeout: 10), "rows not selected: \(app.staticTexts["cells.name"].label)")
+    }
+
+    /// A formula sdkjs refuses shows why, readable
+    func testSpreadsheetShowsWarning() throws {
+        try open("xlsx")
+        app.buttons["editor.edit"].tap()
+        XCTAssertTrue(app.staticTexts["cells.name"].waitForExistence(timeout: 10), "no formula bar")
+        app.textFields["cells.formula"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        app.typeText("=1+*2\n")
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "no warning")
+        attach("warning")
+        XCTAssertEqual("The formula has an operator in the wrong place.", alert.label)
+    }
+
+    /// The active tab's Duplicate copies the sheet before it, the copy is saved
+    func testSpreadsheetDuplicatesSheet() throws {
+        let url = try open("xlsx")
+        app.buttons["editor.edit"].tap()
+        let tab = app.buttons["cells.tab.0"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10), "no sheet tabs")
+        let name = tab.label
+        tab.tap()
+        XCTAssertTrue(menuItem("Duplicate").waitForExistence(timeout: 10), "no sheet menu")
+        menuItem("Duplicate").tap()
+        XCTAssertTrue(app.buttons["cells.tab.1"].waitForExistence(timeout: 30), "not duplicated")
+        XCTAssertEqual("\(name) (2)", tab.label)
+        attach("duplicated")
+        app.buttons["editor.done"].tap()
+        app.buttons["editor.back"].tap()
+        XCTAssertTrue(wait(timeout: 30) { (try? self.zipEntry(url, "xl/workbook.xml"))?.contains("name=\"\(name) (2)\"") == true }, "not saved")
+    }
+
+    /// Dragging a selected column header's edge widens the column, which is saved
+    func testSpreadsheetResizesColumn() throws {
+        let url = try open("xlsx")
+        let widthOfB = { () -> Double in
+            let sheet = (try? self.zipEntry(url, "xl/worksheets/sheet1.xml")) ?? ""
+            guard let range = sheet.range(of: #"<col [^>]*min="2" max="2"[^>]*>"#, options: .regularExpression),
+                  let width = sheet[range].range(of: #"width="[0-9.]+"#, options: .regularExpression) else { return 0 }
+            return Double(sheet[width].dropFirst(7)) ?? 0
+        }
+        let before = widthOfB()
+        app.buttons["editor.edit"].tap()
+        let headers = app.descendants(matching: .any)["cells.columnHeaders"]
+        XCTAssertTrue(headers.waitForExistence(timeout: 10), "no headers")
+        // The header's separators: the second one ends column B
+        let edges = separators(headers)
+        XCTAssertGreaterThan(edges.count, 2, "no column edges")
+        // Only a selected column's edge resizes it
+        headers.coordinate(withNormalizedOffset: CGVector(dx: (edges[0] + edges[1]) / 2, dy: 0.5)).tap()
+        XCTAssertTrue(wait { self.app.staticTexts["cells.name"].label == "B1" }, "column B not selected")
+        let edge = headers.coordinate(withNormalizedOffset: CGVector(dx: edges[1], dy: 0.5))
+        edge.press(forDuration: 0.2, thenDragTo: edge.withOffset(CGVector(dx: 80, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        attach("resized")
+        app.buttons["editor.done"].tap()
+        app.buttons["editor.back"].tap()
+        XCTAssertTrue(wait(timeout: 30) { widthOfB() > before + 5 }, "not saved: \(widthOfB()) after \(before), edges \(edges)")
+    }
+
+    /// The sample's first two rows are frozen: they stay below the column headers when the sheet scrolls
+    func testSpreadsheetFrozenRowsStay() throws {
+        try open("xlsx")
+        app.buttons["editor.edit"].tap()
+        let headers = app.descendants(matching: .any)["cells.columnHeaders"]
+        XCTAssertTrue(headers.waitForExistence(timeout: 10), "no headers")
+        canvas.swipeUp()
+        canvas.swipeUp()
+        sleep(2)
+        attach("scrolled")
+        // Just below the column headers: a cell of the first row
+        headers.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)).withOffset(CGVector(dx: 0, dy: 6)).tap()
+        let name = app.staticTexts["cells.name"]
+        XCTAssertTrue(wait { name.label.range(of: #"^[A-Z]+1$"#, options: .regularExpression) != nil }, "not the first row: \(name.label)")
+        attach("frozen row selected")
+    }
+
+    /// A tap into a shape's text on a sheet types into it with the keyboard
+    func testSpreadsheetTypesIntoShape() throws {
+        let url = try open("xlsx")
+        app.buttons["editor.edit"].tap()
+        let rows = app.descendants(matching: .any)["cells.rowHeaders"]
+        XCTAssertTrue(rows.waitForExistence(timeout: 10), "no headers")
+        // A cell of column A below the sample's slicers, where the text box goes
+        rows.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.9)).withOffset(CGVector(dx: 6, dy: 0)).tap()
+        app.buttons["editor.insert"].tap()
+        let tabs = app.segmentedControls["inspector.insert.tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 10), "no insert popover")
+        tabs.buttons.element(boundBy: 1).tap()
+        app.buttons["inspector.insert.textRect"].tap()
+        XCTAssertTrue(wait { !tabs.exists }, "insert popover stays")
+        attach("inserted")
+        // Into the box's text
+        // Where it is now: the keyboard shrinks the headers
+        let frame = rows.frame
+        let box = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.maxX + 30, dy: frame.minY + frame.height * 0.9 + 12))
+        box.tap()
+        sleep(1)
+        box.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        // The keys: the sheet takes keys, it isn't a text field XCUITest can type into
+        for key in ["O", "k", "a", "p", "i"] {
+            let keys = app.keyboards.keys.matching(NSPredicate(format: "label ==[c] %@", key))
+            XCTAssertTrue(keys.firstMatch.waitForExistence(timeout: 5), "no key \(key)")
+            keys.firstMatch.tap()
+        }
+        attach("typed")
+        app.buttons["editor.done"].tap()
+        app.buttons["editor.back"].tap()
+        let drawings = { (1...4).compactMap { try? self.zipEntry(url, "xl/drawings/drawing\($0).xml") }.joined() }
+        XCTAssertTrue(wait(timeout: 30) { drawings().lowercased().contains("okapi") }, "not saved")
+    }
+
     func testTitleMenuExports() throws {
         try open("docx")
         app.navigationBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'sample'")).firstMatch.tap()
@@ -517,6 +643,25 @@ final class DocumentsUITests: XCTestCase {
     private func marginIsShown(_ canvas: XCUIElement) -> Bool {
         let colors = pixels(canvas, at: [CGPoint(x: 0.01, y: 0.4), CGPoint(x: 0.01, y: 0.6)])
         return !colors.isEmpty && colors.allSatisfy(isBackground)
+    }
+
+    /// Where a header's separators are, relative to its width: thin lines darker than its background
+    private func separators(_ header: XCUIElement) -> [CGFloat] {
+        // A sample per pixel at 3x
+        let steps = Int(header.frame.width) * 3
+        let colors = pixels(header, at: (0..<steps).map { CGPoint(x: CGFloat($0) / CGFloat(steps), y: 0.8) })
+        let brightness = colors.map { Int($0.r) + Int($0.g) + Int($0.b) }
+        let background = brightness.sorted()[steps / 2]
+        // Not a selected column's tint, which is lighter
+        let dark = brightness.map { $0 < background - 100 }
+        // Runs of dark pixels a few wide
+        var edges: [CGFloat] = [], start: Int?
+        for index in 0...steps {
+            if index < steps, dark[index] { start = start ?? index; continue }
+            if let first = start, index - first <= 3 { edges.append(CGFloat(first + index - 1) / 2 / CGFloat(steps)) }
+            start = nil
+        }
+        return edges
     }
 
     /// systemGray6, light
