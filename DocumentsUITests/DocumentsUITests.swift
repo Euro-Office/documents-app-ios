@@ -187,6 +187,37 @@ final class DocumentsUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Calendar'")).firstMatch.waitForExistence(timeout: 10))
     }
 
+    /// Back, undo, insert, format and Done stay in the bar of a new spreadsheet in edit mode, with
+    /// no overflow menu, which made the system hide back and undo or Done on iPhone; redo and find
+    /// are in the title's menu there, also while the title is hidden
+    func testSpreadsheetFromTemplateKeepsBackAndUndo() throws {
+        showNew()
+        app.buttons["Choose Template…"].tap()
+        app.buttons["Spreadsheets"].tap()
+        XCTAssertTrue(app.buttons["Invoice"].waitForExistence(timeout: 30), "no Invoice")
+        app.buttons["Invoice"].tap()
+        XCTAssertTrue(app.staticTexts["cells.name"].waitForExistence(timeout: openTimeout), "no formula bar")
+        attach("invoice")
+        for item in ["editor.back", "editor.undo", "editor.insert", "editor.format", "editor.done"] {
+            XCTAssertTrue(app.buttons[item].isHittable, item)
+        }
+        XCTAssertFalse(app.navigationBars.buttons["OverflowBarButtonItem"].exists, "overflow menu")
+        if !app.buttons["editor.find"].exists {
+            app.buttons["editor.titleMenu"].tap()
+            for item in ["Redo", "Find", "Export"] { XCTAssertTrue(menuItem(item).waitForExistence(timeout: 10), item) }
+            attach("title menu while editing")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+        }
+
+        app.buttons["editor.done"].tap()
+        XCTAssertTrue(app.buttons["editor.edit"].waitForExistence(timeout: 10), "still editing")
+        XCTAssertTrue(app.buttons["editor.back"].isHittable, "no back")
+        app.navigationBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Invoice'")).firstMatch.tap()
+        XCTAssertTrue(menuItem("Rename").waitForExistence(timeout: 10), "no title menu")
+        if !app.buttons["editor.find"].exists { XCTAssertTrue(menuItem("Find").exists, "no find") }
+        attach("title menu")
+    }
+
     /// A number and a formula typed into the formula bar, Return moving down, are saved
     func testSpreadsheetTypingIsSaved() throws {
         let url = try open("xlsx")
