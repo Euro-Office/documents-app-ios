@@ -5,19 +5,38 @@ import EditorsUI
 import SwiftUI
 import UIKit
 
-/// The app's root: Recents and Browse of the Files app. Opens documents in place and saves them
-/// back (autosave, and when the editor closes), and creates documents from blank ones or templates.
+/// Recents and Browse of the Files app: the app's root on iOS 17, the launch view's browser of
+/// `editor` from iOS 18. Opens documents in place and saves them back (autosave, and when the
+/// editor closes), and creates documents from blank ones or templates.
 final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDocumentBrowserViewControllerDelegate {
 
+    /// The window's root from iOS 18, which shows each document and the launch view between them;
+    /// on iOS 17 each document gets its own editor, presented over the browser.
+    let editor: EditorViewController?
     /// The engine holds one document at a time: the shown one is saved and closed before the next opens
     private var current: (document: Document, editor: EditorViewController)?
 
     init() {
+        if #available(iOS 18, *) { editor = EditorViewController() } else { editor = nil }
         super.init(forOpening: nil)
         delegate = self
         allowsDocumentCreation = true
         allowsPickingMultipleItems = false
+        // New documents from the launch view go to the app's folder, as with Cmd-N: the browser's
+        // creation (createDocumentAction) failed to import into Recents
+        if #available(iOS 18, *), let editor {
+            editor.launchOptions.browserViewController = self
+            editor.launchOptions.primaryAction = UIAction(title: String(localized: "New Document")) { [weak self] _ in
+                self?.createDocument()
+            }
+            editor.launchOptions.secondaryAction = UIAction(title: String(localized: "Choose a Template")) { [weak self] _ in
+                self?.chooseNewDocument(showingTemplates: true) { self?.createInAppFolder($0) }
+            }
+        }
     }
+
+    /// The window's root
+    var root: UIViewController { editor.map { UINavigationController(rootViewController: $0) } ?? self }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
@@ -65,9 +84,7 @@ final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDo
         }
         host.sheetPresentationController?.detents = showingTemplates ? [.large()] : [.medium(), .large()]
         host.sheetPresentationController?.prefersGrabberVisible = true
-        var presenter: UIViewController = self
-        while let presented = presenter.presentedViewController { presenter = presented }
-        presenter.present(host, animated: true)
+        presentOnTop(host)
     }
 
     func createInAppFolder(_ url: URL?) {
@@ -94,26 +111,41 @@ final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDo
             document.open { success in self?.show(document, opened: success, editing: editing) }
         }
         // A document opened from another app replaces the one shown
-        dismiss(animated: false)
+        (editor?.navigationController ?? self).dismiss(animated: false)
     }
 
     private func show(_ document: Document, opened: Bool, editing: Bool) {
         guard opened else { return showAlert(String(localized: "Can't open “\(document.fileURL.lastPathComponent)”")) }
-        let editor = EditorViewController(fileURL: document.fileURL)
+        let editor = self.editor ?? EditorViewController(document: document)
         editor.startsEditing = editing
         editor.onChange = { document.updateChangeCount(.done) }
         editor.onClose = { [weak self] in self?.closeCurrent {} }
-        document.write = { try editor.save(to: $0) }
+        document.write = { [weak editor] in try editor?.save(to: $0) }
         current = (document, editor)
-        let navigation = UINavigationController(rootViewController: editor)
-        navigation.modalPresentationStyle = .fullScreen
-        present(navigation, animated: true)
+        if self.editor != nil {
+            editor.document = document
+        } else {
+            let navigation = UINavigationController(rootViewController: editor)
+            navigation.modalPresentationStyle = .fullScreen
+            present(navigation, animated: true)
+        }
     }
 
     private func showAlert(_ title: String) {
         let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
-        present(alert, animated: true)
+        presentOnTop(alert)
+    }
+
+    /// Over what is shown, after a transition (the launch view's browser expands for New Document)
+    private func presentOnTop(_ controller: UIViewController) {
+        var top: UIViewController = editor?.navigationController ?? self
+        while let presented = top.presentedViewController, !presented.isBeingDismissed { top = presented }
+        if let transition = top.transitionCoordinator {
+            transition.animate(alongsideTransition: nil) { [weak self] _ in self?.presentOnTop(controller) }
+        } else {
+            top.present(controller, animated: true)
+        }
     }
 
     /// Saves the shown document if it changed, then closes it in the engine.
@@ -123,6 +155,7 @@ final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDo
         current.document.close { _ in
             current.document.write = nil
             current.editor.close()
+            if self.editor != nil { current.editor.document = nil }
             next()
         }
     }

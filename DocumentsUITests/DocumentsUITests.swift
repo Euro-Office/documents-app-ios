@@ -37,23 +37,23 @@ final class DocumentsUITests: XCTestCase {
 
     func testTypingIsSaved() throws {
         let url = try open("docx")
-        app.buttons["Edit"].tap()
+        app.buttons["editor.edit"].tap()
         textPoint().tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
         app.typeText("quick Zebrafish")
         attach("typed")
-        app.buttons["Done"].tap()
+        app.buttons["editor.done"].tap()
         XCTAssertTrue(wait { !self.app.keyboards.firstMatch.exists }, "keyboard stays")
 
         // Closing saves
-        app.buttons["Documents"].tap()
+        app.buttons["editor.back"].tap()
         XCTAssertTrue(wait(timeout: 30) { (try? self.documentXML(url))?.contains("quick Zebrafish") == true }, "not saved")
     }
 
     func testEditMenuCopyPasteUndo() throws {
         try open("docx")
-        app.buttons["Edit"].tap()
-        let undo = app.buttons["Undo"]
+        app.buttons["editor.edit"].tap()
+        let undo = app.buttons["editor.undo"]
         XCTAssertFalse(undo.isEnabled)
 
         textPoint().doubleTap()
@@ -79,7 +79,7 @@ final class DocumentsUITests: XCTestCase {
     func testCreateDocument() throws {
         showNew()
         app.buttons["Document"].tap()
-        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: openTimeout), "not in edit mode")
+        XCTAssertTrue(app.buttons["editor.done"].waitForExistence(timeout: openTimeout), "not in edit mode")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
         attach("created")
     }
@@ -90,17 +90,57 @@ final class DocumentsUITests: XCTestCase {
         XCTAssertTrue(wait(timeout: 30) { self.app.images.count > 1 }, "no thumbnails")
         attach("templates")
         app.buttons["Calendar"].tap()
-        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: openTimeout), "not in edit mode")
+        XCTAssertTrue(app.buttons["editor.done"].waitForExistence(timeout: openTimeout), "not in edit mode")
         // "Calendar 2" when there is one
-        XCTAssertTrue(app.navigationBars.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Calendar'")).firstMatch.exists)
+        XCTAssertTrue(app.navigationBars.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Calendar'")).firstMatch.exists)
         attach("created")
     }
 
     func testSpreadsheetIsReadOnly() throws {
         try open("xlsx")
-        XCTAssertFalse(app.buttons["Edit"].exists)
-        XCTAssertFalse(app.buttons["Read-Only"].isEnabled)
+        XCTAssertFalse(app.buttons["editor.edit"].exists)
+        XCTAssertFalse(app.buttons["editor.readOnly"].isEnabled)
         attach("read-only")
+    }
+
+    func testTitleMenuExports() throws {
+        try open("docx")
+        app.navigationBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'sample'")).firstMatch.tap()
+        XCTAssertTrue(menuItem("Export").waitForExistence(timeout: 10), "no title menu")
+        for item in ["Rename", "Duplicate", "Move", "Print"] { XCTAssertTrue(menuItem(item).exists, item) }
+        attach("title menu")
+        menuItem("Export").tap()
+        XCTAssertTrue(menuItem("PDF, .pdf").waitForExistence(timeout: 10), "no formats")
+        attach("formats")
+        menuItem("PDF, .pdf").tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 60), "no share sheet")
+        attach("shared")
+    }
+
+    func testTitleMenuDuplicatesAndPrints() throws {
+        let url = try open("docx")
+        let title = app.navigationBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'sample'")).firstMatch
+        title.tap()
+        XCTAssertTrue(menuItem("Duplicate").waitForExistence(timeout: 10), "no title menu")
+        menuItem("Duplicate").tap()
+        let copy = url.deletingLastPathComponent().appendingPathComponent("sample 2.docx")
+        XCTAssertTrue(wait(timeout: 60) { FileManager.default.fileExists(atPath: copy.path) }, "not duplicated")
+
+        title.tap()
+        XCTAssertTrue(menuItem("Print").waitForExistence(timeout: 10), "no title menu")
+        menuItem("Print").tap()
+        XCTAssertTrue(app.navigationBars["Print Options"].waitForExistence(timeout: 60) || app.buttons["Print"].exists, "no print options")
+        attach("print")
+    }
+
+    func testBackClosesDocument() throws {
+        try open("docx")
+        XCTAssertFalse(app.navigationBars.buttons["BackButton"].exists, "the system's back too")
+        app.buttons["editor.back"].tap()
+        // iOS 18 shows the launch view, iOS 17 the browser
+        XCTAssertTrue(wait(timeout: 60) { self.app.buttons["New Document"].isHittable || self.app.buttons[Self.createButton].isHittable },
+                      "no launch view")
+        attach("closed")
     }
 
     // MARK: - Helpers
@@ -111,13 +151,15 @@ final class DocumentsUITests: XCTestCase {
         app.launch()
     }
 
-    /// The browser's "+"
+    private static let createButton = "FullDocumentManagerViewControllerNavigationBarCreateButtonIdentifier"
+
+    /// The launch view's New Document (iOS 18), the browser's "+" (iOS 17)
     private func showNew() {
         launch([])
-        let add = app.buttons["FullDocumentManagerViewControllerNavigationBarCreateButtonIdentifier"]
-        XCTAssertTrue(add.waitForExistence(timeout: 30))
-        add.tap()
-        XCTAssertTrue(app.buttons["Document"].waitForExistence(timeout: 10), "no choice")
+        let new = app.buttons["New Document"], add = app.buttons[Self.createButton]
+        XCTAssertTrue(wait(timeout: 30) { new.isHittable || add.isHittable })
+        (new.isHittable ? new : add).tap()
+        XCTAssertTrue(app.buttons["Document"].waitForExistence(timeout: 30), "no choice")
         attach("new")
     }
 
@@ -133,7 +175,7 @@ final class DocumentsUITests: XCTestCase {
         try FileManager.default.copyItem(at: samples.appendingPathComponent("sample.\(format)"), to: url)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         launch(["-EOOpenFile", url.path])
-        XCTAssertTrue(wait(timeout: openTimeout) { self.app.buttons["Edit"].exists || self.app.buttons["Read-Only"].exists },
+        XCTAssertTrue(wait(timeout: openTimeout) { self.app.buttons["editor.edit"].exists || self.app.buttons["editor.readOnly"].exists },
                       "didn't open")
         return url
     }
