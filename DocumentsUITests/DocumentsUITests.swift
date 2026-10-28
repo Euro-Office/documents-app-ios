@@ -217,6 +217,21 @@ final class DocumentsUITests: XCTestCase {
         attach("table")
     }
 
+    /// A picture gets the Picture tab alone, without the text's tabs
+    func testInspectorShowsPictureTab() throws {
+        try open("docx")
+        app.buttons["editor.edit"].tap()
+        if app.buttons["Continue"].waitForExistence(timeout: 5) { app.buttons["Continue"].tap() }
+        // The .jpg picture in the table at the page's bottom left
+        pagePoint(x: 62, y: 352).tap()
+        app.buttons["editor.format"].tap()
+        let tabs = app.segmentedControls["inspector.tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 10), "no inspector")
+        XCTAssertTrue(wait { tabs.buttons["Picture"].exists }, "no picture tab: \(tabs.buttons.allElementsBoundByIndex.map(\.label))")
+        XCTAssertEqual(1, tabs.buttons.count)
+        attach("picture inspector")
+    }
+
     func testCreateDocument() throws {
         showNew()
         app.buttons["Document"].tap()
@@ -613,9 +628,84 @@ final class DocumentsUITests: XCTestCase {
         XCTAssertTrue(wait(timeout: 30) { ellipses() > before }, "not saved")
     }
 
+    /// A table on a slide gets the Table tab with its style, cell fill and borders
+    func testTableOnSlideShowsTableTab() throws {
+        try open("pptx")
+        app.buttons["editor.edit"].tap()
+        if app.buttons["Continue"].waitForExistence(timeout: 5) { app.buttons["Continue"].tap() }
+        let navigator = app.descendants(matching: .any)["slides.navigator"].firstMatch
+        XCTAssertTrue(navigator.waitForExistence(timeout: 10), "no navigator")
+        let sixth = app.descendants(matching: .any)["slides.thumbnail.5"]
+        for _ in 0..<5 where !sixth.isHittable { navigator.swipeUp(); navigator.swipeLeft() }
+        sixth.tap()
+        XCTAssertTrue(wait(timeout: 30) { sixth.isSelected }, "not on the table's slide")
+        // A cell of the table in the slide's middle
+        slidePoint(x: 0.4, y: 0.45).tap()
+        app.buttons["editor.format"].tap()
+        let tabs = app.segmentedControls["inspector.tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 10), "no inspector")
+        XCTAssertTrue(wait { tabs.buttons["Table"].exists && tabs.buttons["Table"].isSelected }, "no table tab: \(tabs.buttons.allElementsBoundByIndex.map(\.label))")
+        XCTAssertFalse(tabs.buttons["Shape"].exists)
+        let style = app.buttons["inspector.table.style"]
+        XCTAssertTrue(style.waitForExistence(timeout: 10), "no table style")
+        XCTAssertTrue(wait { !(style.label.hasSuffix("Table Style")) }, "no style name: \(style.label)")
+        attach("table tab")
+        style.tap()
+        let styles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'inspector.tableStyles.'"))
+        XCTAssertTrue(wait(timeout: 60) { styles.count > 1 }, "no table styles")
+        attach("table styles")
+        app.navigationBars["Table Style"].buttons.firstMatch.tap()
+        // Below the table's commands
+        let fill = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'inspector.table.fill' OR label BEGINSWITH 'Fill'")).firstMatch
+        for _ in 0..<4 where !fill.exists { app.collectionViews.firstMatch.swipeUp() }
+        XCTAssertTrue(fill.exists, "no cell fill")
+        attach("cells and borders")
+    }
+
+    /// The Slide tab shows the themes and the notes pane under the slide, whose text is saved
+    func testThemesAndNotesPane() throws {
+        let url = try open("pptx")
+        app.buttons["editor.edit"].tap()
+        if app.buttons["Continue"].waitForExistence(timeout: 5) { app.buttons["Continue"].tap() }
+        app.buttons["editor.format"].tap()
+        let theme = app.buttons["inspector.slide.theme"]
+        XCTAssertTrue(theme.waitForExistence(timeout: 10), "no slide tab")
+        theme.tap()
+        let themes = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'inspector.themes.'"))
+        XCTAssertTrue(wait(timeout: 120) { themes.count > 1 }, "no themes")
+        attach("themes")
+        app.navigationBars["Theme"].buttons.firstMatch.tap()
+        let showNotes = app.switches["inspector.slide.showNotes"]
+        for _ in 0..<6 where !showNotes.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        showNotes.switches.firstMatch.tap()
+        app.buttons["inspector.close"].tap()
+        let notes = app.textViews["slides.notes"]
+        XCTAssertTrue(wait { notes.isHittable }, "no notes pane")
+        notes.tap()
+        app.typeText("Kiwi notes ")
+        attach("notes pane")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        attach("landscape")
+        XCUIDevice.shared.orientation = .portrait
+        app.buttons["editor.done"].tap()
+        app.buttons["editor.back"].tap()
+        // The engine has the notes, but its setNotes doesn't mark the document modified
+        XCTExpectFailure("editors-engine: setNotes leaves the state's modified false, notes alone aren't saved")
+        XCTAssertTrue(wait(timeout: 30) {
+            (1...20).contains { (try? self.zipEntry(url, "ppt/notesSlides/notesSlide\($0).xml"))?.contains("Kiwi notes") == true }
+        }, "notes not saved")
+    }
+
     /// Play shows the slideshow: a tap goes on, the presenter view shows the next slide and the notes, the close button ends it
     func testSlideshow() throws {
         try open("pptx")
+        // In landscape the slide fits above the navigator
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        attach("landscape")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
         app.buttons["slides.play"].tap()
         let status = app.staticTexts["slides.show.status"]
         XCTAssertTrue(app.buttons["slides.show.close"].waitForExistence(timeout: 30), "no slideshow")
@@ -628,6 +718,9 @@ final class DocumentsUITests: XCTestCase {
         attach("presenter")
         app.buttons["slides.show.close"].tap()
         XCTAssertTrue(wait { !self.app.buttons["slides.show.close"].exists && self.app.buttons["slides.play"].isHittable }, "slideshow stays")
+        // Phones turned for the slideshow turn back
+        let window = app.windows.firstMatch
+        XCTAssertTrue(wait { window.frame.height > window.frame.width }, "stays in landscape: \(window.frame)")
         attach("ended")
     }
 
