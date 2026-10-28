@@ -60,9 +60,15 @@ final class DocumentsUITests: XCTestCase {
         app.buttons["editor.edit"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
         // The "Your Logo" frame
-        canvas.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 85, dy: 142)).tap()
+        pagePoint(x: 69, y: 28).tap()
         XCTAssertTrue(wait { !self.app.keyboards.firstMatch.exists }, "keyboard stays")
         attach("shape selected")
+        // The inspector opens on the shape's tab, the keyboard stays away after it
+        app.buttons["editor.format"].tap()
+        XCTAssertTrue(app.buttons["inspector.fill.none"].waitForExistence(timeout: 10), "no shape tab")
+        attach("shape inspector")
+        app.buttons["inspector.close"].tap()
+        XCTAssertTrue(wait { !self.app.buttons["inspector.close"].exists && !self.app.keyboards.firstMatch.exists }, "keyboard back")
         textPoint().tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard after a tap into text")
         app.typeText("Kiwi7 ")
@@ -175,9 +181,10 @@ final class DocumentsUITests: XCTestCase {
         attach("templates")
         app.buttons["Calendar"].tap()
         XCTAssertTrue(app.buttons["editor.done"].waitForExistence(timeout: openTimeout), "not in edit mode")
-        // "Calendar 2" when there is one
-        XCTAssertTrue(app.navigationBars.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Calendar'")).firstMatch.exists)
         attach("created")
+        // "Calendar 2" when there is one; iPhones show the title only when not editing
+        app.buttons["editor.done"].tap()
+        XCTAssertTrue(app.navigationBars.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Calendar'")).firstMatch.waitForExistence(timeout: 10))
     }
 
     func testSpreadsheetIsReadOnly() throws {
@@ -270,9 +277,18 @@ final class DocumentsUITests: XCTestCase {
     }
 
     /// A point in the body text of the sample's first page, at "are key" in "Text editors are key
-    /// tools" (on an iPhone in portrait); points from the canvas' top left, as the keyboard shrinks it
+    /// tools"; `dx` and `dy` as `pagePoint`'s
     private func textPoint(dx: CGFloat = 0, dy: CGFloat = 0) -> XCUICoordinate {
-        canvas.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 92 + dx, dy: 231 + dy))
+        pagePoint(x: 76 + dx, y: 117 + dy)
+    }
+
+    /// A point of the first page, unzoomed and not scrolled, in points of a page 361 points wide (an
+    /// iPhone 15 Pro's): the canvas fits the page to its width, 16 points from its edges and below
+    /// the bar. From the canvas' top left, as the keyboard shrinks it.
+    private func pagePoint(x: CGFloat, y: CGFloat) -> XCUICoordinate {
+        let gap: CGFloat = 16, scale = (canvas.frame.width - 2 * gap) / 361
+        let top = app.navigationBars.firstMatch.frame.maxY - canvas.frame.minY + gap
+        return canvas.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: gap + x * scale, dy: top + y * scale))
     }
 
     /// A command of the edit menu
