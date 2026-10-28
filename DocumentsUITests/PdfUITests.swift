@@ -70,12 +70,12 @@ final class PdfUITests: XCTestCase {
     func testThumbnailsInsertAPage() throws {
         let url = try openForm()
         app.buttons["editor.edit"].tap()
-        // In the bar on iPad, in its overflow menu on iPhone
+        // In the bar on iPad, in the title's menu on iPhone
         let pages = app.buttons["pdf.thumbnails"]
         if pages.waitForExistence(timeout: 5) {
             pages.tap()
         } else {
-            app.navigationBars.buttons["More"].tap()
+            app.buttons["editor.titleMenu"].tap()
             menuItem("Pages").tap()
         }
         let first = app.cells["pdf.page.0"]
