@@ -5,7 +5,7 @@ import PDFKit
 import XCTest
 
 /// PDFs in the editor, on a generated form (the app saves in place): marking up text and filling
-/// fields, drawing with the pen, the thumbnails. The saved file is read back with PDFKit.
+/// fields, drawing and erasing with the pen, shapes, the thumbnails' page menu. The saved file is read back with PDFKit.
 final class PdfUITests: XCTestCase {
 
     private let openTimeout: TimeInterval = 120
@@ -28,6 +28,13 @@ final class PdfUITests: XCTestCase {
         app.buttons["pdf.nextField"].tap()
         // The check box "agree"
         formPoint(x: 159, y: 661).tap()
+        // The combo box "color": its options in a popover
+        formPoint(x: 290, y: 580).tap()
+        let options = app.tables["pdf.fieldOptions"]
+        XCTAssertTrue(options.waitForExistence(timeout: 20), "no options of the combo box")
+        attach("combo box")
+        options.cells.staticTexts["Blue"].tap()
+        XCTAssertTrue(wait(timeout: 10) { !options.exists }, "the options stay")
         // A word of "Highlight this line of text", highlighted from the edit menu
         formPoint(x: 120, y: 765).doubleTap()
         // Narrow edit menus show it on their next page
@@ -46,10 +53,11 @@ final class PdfUITests: XCTestCase {
             return annotations.contains { $0.type == "Highlight" }
                 && annotations.first { $0.fieldName == "name" }?.widgetStringValue == "Ada Lovelace"
                 && annotations.first { $0.fieldName == "agree" }?.buttonWidgetState == .onState
+                && annotations.first { $0.fieldName == "color" }?.widgetStringValue == "Blue"
         }, "not saved: \(PDFDocument(url: url)?.page(at: 0)?.annotations.map { "\($0.type ?? "") \($0.fieldName ?? "") \($0.widgetStringValue ?? "")" } ?? [])")
     }
 
-    func testInkIsSaved() throws {
+    func testInkIsDrawnAndErased() throws {
         let url = try openForm()
         app.buttons["editor.edit"].tap()
         let ink = app.buttons["pdf.ink"]
@@ -57,17 +65,42 @@ final class PdfUITests: XCTestCase {
         ink.tap()
         attach("pen on")
         formPoint(x: 100, y: 400).press(forDuration: 0.1, thenDragTo: formPoint(x: 400, y: 300))
-        attach("drawn")
-        ink.tap()
+        formPoint(x: 100, y: 200).press(forDuration: 0.1, thenDragTo: formPoint(x: 400, y: 200))
         XCTAssertTrue(wait(timeout: 20) { self.app.buttons["editor.undo"].isEnabled }, "nothing drawn")
+        attach("drawn")
+        // The tool picker's eraser, across the second stroke
+        let eraser = app.buttons["Eraser"].firstMatch
+        XCTAssertTrue(eraser.waitForExistence(timeout: 10), "no eraser")
+        eraser.tap()
+        formPoint(x: 250, y: 260).press(forDuration: 0.1, thenDragTo: formPoint(x: 250, y: 140))
+        sleep(2)
+        attach("erased")
+        ink.tap()
         app.buttons["editor.done"].tap()
         app.buttons["editor.back"].tap()
         XCTAssertTrue(wait(timeout: 60) {
-            PDFDocument(url: url)?.page(at: 0)?.annotations.contains { $0.type == "Ink" } == true
-        }, "no ink saved")
+            PDFDocument(url: url)?.page(at: 0)?.annotations.filter { $0.type == "Ink" }.count == 1
+        }, "inks saved: \(PDFDocument(url: url)?.page(at: 0)?.annotations.filter { $0.type == "Ink" }.count ?? -1)")
     }
 
-    func testThumbnailsInsertAPage() throws {
+    func testShapeIsSaved() throws {
+        let url = try openForm()
+        app.buttons["editor.edit"].tap()
+        let markup = app.buttons["pdf.markup"]
+        XCTAssertTrue(markup.waitForExistence(timeout: 10), "no markup menu")
+        markup.tap()
+        menuItem("Shape").tap()
+        XCTAssertTrue(menuItem("Oval").waitForExistence(timeout: 10), "no shapes")
+        menuItem("Oval").tap()
+        XCTAssertTrue(wait(timeout: 20) { self.app.buttons["editor.undo"].isEnabled }, "no shape added")
+        attach("shape")
+        app.buttons["editor.done"].tap()
+        let before = try Data(contentsOf: url)
+        app.buttons["editor.back"].tap()
+        XCTAssertTrue(wait(timeout: 60) { (try? Data(contentsOf: url)).map { $0.count > before.count } == true }, "shape not saved")
+    }
+
+    func testThumbnailsInsertAndRotateAPage() throws {
         let url = try openForm()
         app.buttons["editor.edit"].tap()
         // In the bar on iPad, in its overflow menu on iPhone
@@ -83,12 +116,20 @@ final class PdfUITests: XCTestCase {
         first.press(forDuration: 1)
         XCTAssertTrue(menuItem("Insert Blank Page").waitForExistence(timeout: 10), "no page menu")
         menuItem("Insert Blank Page").tap()
-        XCTAssertTrue(app.cells["pdf.page.1"].waitForExistence(timeout: 30), "no page inserted")
+        let second = app.cells["pdf.page.1"]
+        XCTAssertTrue(second.waitForExistence(timeout: 30), "no page inserted")
         attach("inserted")
+        let portrait = second.frame.size
+        second.press(forDuration: 1)
+        XCTAssertTrue(menuItem("Rotate Right").waitForExistence(timeout: 10), "no Rotate Right")
+        menuItem("Rotate Right").tap()
+        XCTAssertTrue(wait(timeout: 30) { second.frame.width > second.frame.height && portrait.height > portrait.width }, "thumbnail not turned")
+        attach("rotated")
         if app.buttons["pdf.thumbnails.done"].exists { app.buttons["pdf.thumbnails.done"].tap() }
         app.buttons["editor.done"].tap()
         app.buttons["editor.back"].tap()
-        XCTAssertTrue(wait(timeout: 60) { PDFDocument(url: url)?.pageCount == 2 }, "page not saved")
+        XCTAssertTrue(wait(timeout: 60) { PDFDocument(url: url).map { $0.pageCount == 2 && $0.page(at: 1)?.rotation == 90 } == true },
+                      "pages not saved: \(PDFDocument(url: url).map { "\($0.pageCount) \($0.page(at: 1)?.rotation ?? -1)" } ?? "")")
     }
 
     // MARK: - Helpers
