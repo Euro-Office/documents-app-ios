@@ -2,7 +2,7 @@
 
 The Euro-Office iOS app (in progress): the app shell around the native editors of [editors-ios](https://github.com/Euro-Office/editors-ios), the counterpart of [documents-app-android](https://github.com/Euro-Office/documents-app-android). Both are submodules of [MobileEditors](https://github.com/Euro-Office/MobileEditors).
 
-From iOS 18 the app starts in the editor's launch view (`UIDocumentViewController.LaunchOptions`: New Document, Choose a Template, and the document browser below), on iOS 17 in the document browser. The browser (Recents and Browse of the Files app) opens docx, xlsx, pptx, pdf, odt, ods, odp, doc, xls, ppt, rtf, txt and csv in place (`Document`, a `UIDocument`). Text in documents and presentations can be edited in the formats the engine writes; changes are saved by autosave and when the editor closes. Spreadsheets, PDFs and the old formats are read-only.
+From iOS 18 the app starts in the editor's launch view (`UIDocumentViewController.LaunchOptions`: New Document, Choose a Template, and the document browser below), on iOS 17 in the document browser. The browser (Recents and Browse of the Files app) opens docx, xlsx, pptx, pdf, odt, ods, odp, doc, xls, ppt, rtf, txt and csv in place (`Document`, a `UIDocument`). Documents, spreadsheets and presentations can be edited in the formats the engine writes; changes are saved by autosave and when the editor closes. PDFs and the old formats are read-only.
 
 New documents come from the browser's "+" (into the folder shown), from the launch view, Cmd-N (File > New on iPad) and the Home Screen quick actions (into the app's folder, On My iPhone): a blank document, spreadsheet or presentation in the user's language, or a template from the gallery. New documents open in edit mode.
 
@@ -37,7 +37,7 @@ xcrun simctl launch booted eu.eurooffice.documents -EOOpenFile "$PWD/../document
 
 ## UI tests
 
-`DocumentsUITests` touches the app as a user does: zoom in the viewer, typing and saving, the keyboard's capitalization, a selected shape taking no text, the edit menu and undo, bold through the format inspector, inserting a table, new documents and templates, read-only spreadsheets, the title menu (export, duplicate, print) and back to the launch view or browser. It finds the editor's controls by their identifiers (`editor.canvas` with the zoom as value, `editor.edit`, `editor.done`, `editor.undo`, `editor.redo`, `editor.insert`, `editor.format`, `editor.readOnly`, `editor.back`). The tests open copies of document-templates' samples, `../document-templates/sample` as in MobileEditors' checkout, or `EO_SAMPLES_DIR`:
+`DocumentsUITests` touches the app as a user does: zoom in the viewer, typing and saving, the keyboard's capitalization, a selected shape taking no text, the edit menu and undo, bold through the format inspector, inserting a table, new documents and templates, spreadsheets (typing a number and a formula, selecting cells and columns, adding and renaming a sheet, filling a cell), the title menu (export, duplicate, print) and back to the launch view or browser. It finds the editor's controls by their identifiers (`editor.canvas` with the zoom as value, `editor.edit`, `editor.done`, `editor.undo`, `editor.redo`, `editor.insert`, `editor.format`, `editor.readOnly`, `editor.back`). The tests open copies of document-templates' samples, `../document-templates/sample` as in MobileEditors' checkout, or `EO_SAMPLES_DIR`:
 
 ```sh
 TEST_RUNNER_EO_SAMPLES_DIR=<document-templates>/sample xcodebuild test -project Documents.xcodeproj -scheme Documents \
