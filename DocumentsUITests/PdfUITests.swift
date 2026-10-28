@@ -30,6 +30,8 @@ final class PdfUITests: XCTestCase {
         formPoint(x: 159, y: 661).tap()
         // A word of "Highlight this line of text", highlighted from the edit menu
         formPoint(x: 120, y: 765).doubleTap()
+        // Narrow edit menus show it on their next page
+        if !menuItem("Highlight").waitForExistence(timeout: 5), app.buttons["Forward"].exists { app.buttons["Forward"].tap() }
         let highlight = menuItem("Highlight")
         XCTAssertTrue(highlight.waitForExistence(timeout: 20), "no Highlight in the edit menu")
         attach("edit menu")
