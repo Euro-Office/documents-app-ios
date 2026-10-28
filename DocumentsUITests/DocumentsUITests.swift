@@ -96,6 +96,23 @@ final class DocumentsUITests: XCTestCase {
         XCTAssertTrue(wait(timeout: 30) { text().contains("knowledge. Tea ") }, "not capitalized: \(text().components(separatedBy: "knowledge").dropFirst().first?.prefix(30) ?? "")")
     }
 
+    /// The keyboard corrects at typing speed, every word: "teh teh" after "knowledge." becomes "The" and another word
+    func testKeyboardCorrects() throws {
+        let url = try open("docx")
+        app.buttons["editor.edit"].tap()
+        textPoint(dx: 150, dy: 14).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        for key in ["space", "t", "e", "h", "space", "t", "e", "h", "space"] {
+            let lower = app.keys[key]
+            (lower.exists ? lower : app.keys[key.uppercased()]).tap()
+        }
+        attach("corrected")
+        app.buttons["editor.done"].tap()
+        app.buttons["editor.back"].tap()
+        let text = { (try? self.zipEntry(url, "word/document.xml"))?.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression) ?? "" }
+        XCTAssertTrue(wait(timeout: 30) { text().contains("knowledge. The ") && !text().contains("teh") }, "not corrected: \(text().components(separatedBy: "knowledge").dropFirst().first?.prefix(30) ?? "")")
+    }
+
     func testEditMenuCopyPasteUndo() throws {
         try open("docx")
         app.buttons["editor.edit"].tap()
@@ -120,6 +137,40 @@ final class DocumentsUITests: XCTestCase {
         undo.tap()
         XCTAssertTrue(wait { !undo.isEnabled }, "undo didn't restore")
         attach("undone")
+    }
+
+    /// A selection handle follows the finger: the double tapped "key" grows by the handle the edit
+    /// menu leaves free (the end handle over "tools in", or the start handle over "are"), and the
+    /// copy pasted after "knowledge." has more than "key"
+    func testSelectionHandleExtends() throws {
+        let url = try open("docx")
+        app.buttons["editor.edit"].tap()
+        textPoint().doubleTap()
+        XCTAssertTrue(menuItem("Copy").waitForExistence(timeout: 30), "no edit menu")
+        attach("word selected")
+        // iPhones show the menu above the line, iPads (iOS 27) below it
+        if menuItem("Copy").frame.minY < textPoint().screenPoint.y {
+            textPoint(dx: 12, dy: 10).press(forDuration: 0.1, thenDragTo: textPoint(dx: 40, dy: 10), withVelocity: 100, thenHoldForDuration: 0.5)
+        } else {
+            textPoint(dx: 1, dy: -7).press(forDuration: 0.1, thenDragTo: textPoint(dx: -14, dy: -7), withVelocity: 100, thenHoldForDuration: 0.5)
+        }
+        attach("handle dragged")
+        // The iPad (iOS 27) shows no menu after the drag
+        if menuItem("Copy").waitForExistence(timeout: 5) { menuItem("Copy").tap() } else { app.typeKey("c", modifierFlags: .command) }
+
+        // Just after "knowledge.", near enough to the cursor for the second tap's menu
+        let end = textPoint(dx: 92, dy: 14)
+        end.tap()
+        end.tap()
+        XCTAssertTrue(menuItem("Paste").waitForExistence(timeout: 30), "no Paste")
+        menuItem("Paste").tap()
+        attach("pasted")
+        app.buttons["editor.done"].tap()
+        app.buttons["editor.back"].tap()
+        let text = { (try? self.zipEntry(url, "word/document.xml"))?.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression) ?? "" }
+        // "key tools ..." or "...re key", not "key" alone (the text box after it starts with "Text")
+        let grown = { text().contains("knowledge.key t") || text().range(of: #"knowledge\.\s?\w+ key"#, options: .regularExpression) != nil }
+        XCTAssertTrue(wait(timeout: 30) { grown() }, "selection didn't grow: \(text().components(separatedBy: "knowledge.").dropFirst().first?.prefix(30) ?? "")")
     }
 
     func testInspectorMakesTextBold() throws {
@@ -520,9 +571,10 @@ final class DocumentsUITests: XCTestCase {
         return canvas.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 16 + x * width, dy: slideTop + y * height))
     }
 
-    /// A command of the edit menu
+    /// A command of the edit menu, not of the iPad keyboard's shortcuts bar (identifiers `assistant...`)
     private func menuItem(_ title: String) -> XCUIElement {
-        app.menuItems[title].exists ? app.menuItems[title] : app.buttons[title]
+        app.menuItems[title].exists ? app.menuItems[title]
+            : app.buttons.matching(NSPredicate(format: "label == %@ AND NOT (identifier BEGINSWITH 'assistant')", title)).firstMatch
     }
 
     private func wait(timeout: TimeInterval = 10, _ condition: @escaping () -> Bool) -> Bool {
