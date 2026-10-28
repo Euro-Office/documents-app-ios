@@ -5,8 +5,8 @@ import Compression
 import XCTest
 
 /// Touches, typing and menus in the editor, on copies of document-templates' samples (the app
-/// saves in place). The editor's canvas has no accessibility elements for its pages or text yet:
-/// taps go to points of the canvas, and zoom is read from its screenshot.
+/// saves in place). The editor's controls have identifiers (`editor.*`); the canvas has its zoom
+/// as value but no elements for its text: taps go to points of the canvas.
 final class DocumentsUITests: XCTestCase {
 
     /// Opening a document in the simulator can take a minute
@@ -19,17 +19,20 @@ final class DocumentsUITests: XCTestCase {
 
     func testViewerZooms() throws {
         try open("docx")
-        let canvas = app.textViews.firstMatch
+        let canvas = canvas
         XCTAssertTrue(wait { self.pageIsShown(canvas) }, "no page")
         XCTAssertTrue(marginIsShown(canvas))
         attach("page")
 
+        XCTAssertEqual(zoom, 100)
         canvas.pinch(withScale: 2.5, velocity: 2)
         XCTAssertTrue(wait { !self.marginIsShown(canvas) }, "pinch didn't zoom")
+        XCTAssertGreaterThan(zoom, 150)
         attach("pinched")
 
         canvas.doubleTap()
         XCTAssertTrue(wait { self.marginIsShown(canvas) }, "double tap didn't zoom out")
+        XCTAssertEqual(zoom, 100)
         canvas.doubleTap()
         XCTAssertTrue(wait { !self.marginIsShown(canvas) }, "double tap didn't zoom in")
         attach("double tapped")
@@ -47,7 +50,44 @@ final class DocumentsUITests: XCTestCase {
 
         // Closing saves
         app.buttons["editor.back"].tap()
-        XCTAssertTrue(wait(timeout: 30) { (try? self.documentXML(url))?.contains("quick Zebrafish") == true }, "not saved")
+        XCTAssertTrue(wait(timeout: 30) { (try? self.zipEntry(url, "word/document.xml"))?.contains("quick Zebrafish") == true }, "not saved")
+    }
+
+    /// A shape selected without a cursor in its text takes no text: the keyboard goes until a tap
+    /// into text (sdkjs would drop the first character and put the next ones beside the shape)
+    func testShapeTakesNoText() throws {
+        let url = try open("docx")
+        app.buttons["editor.edit"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        // The "Your Logo" frame
+        canvas.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 85, dy: 142)).tap()
+        XCTAssertTrue(wait { !self.app.keyboards.firstMatch.exists }, "keyboard stays")
+        attach("shape selected")
+        textPoint().tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard after a tap into text")
+        app.typeText("Kiwi7 ")
+        app.buttons["editor.done"].tap()
+        app.buttons["editor.back"].tap()
+        XCTAssertTrue(wait(timeout: 30) { (try? self.zipEntry(url, "word/document.xml"))?.contains("Kiwi7") == true }, "not saved")
+    }
+
+    /// The keyboard sees the paragraph: after "knowledge." it capitalizes the next sentence
+    func testKeyboardCapitalizes() throws {
+        let url = try open("docx")
+        app.buttons["editor.edit"].tap()
+        // After "knowledge.", the paragraph's end
+        textPoint(dx: 150, dy: 14).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        // Key by key: typeText doesn't let the keyboard shift
+        for key in ["space", "t", "e", "a", "space"] {
+            let lower = app.keys[key]
+            (lower.exists ? lower : app.keys[key.uppercased()]).tap()
+        }
+        attach("capitalized")
+        app.buttons["editor.done"].tap()
+        app.buttons["editor.back"].tap()
+        let text = { (try? self.zipEntry(url, "word/document.xml"))?.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression) ?? "" }
+        XCTAssertTrue(wait(timeout: 30) { text().contains("knowledge. Tea ") }, "not capitalized: \(text().components(separatedBy: "knowledge").dropFirst().first?.prefix(30) ?? "")")
     }
 
     func testEditMenuCopyPasteUndo() throws {
@@ -145,6 +185,11 @@ final class DocumentsUITests: XCTestCase {
 
     // MARK: - Helpers
 
+    private var canvas: XCUIElement { app.descendants(matching: .any)["editor.canvas"].firstMatch }
+
+    /// The canvas' zoom in percent
+    private var zoom: Int { Int((canvas.value as? String ?? "").dropLast()) ?? 0 }
+
     private func launch(_ arguments: [String]) {
         app = XCUIApplication()
         app.launchArguments = arguments
@@ -166,7 +211,7 @@ final class DocumentsUITests: XCTestCase {
     /// Opens a copy of document-templates' sample (EO_SAMPLES_DIR, or the one in MobileEditors'
     /// checkout) and waits for the editor.
     @discardableResult
-    private func open(_ format: String) throws -> URL {
+    private func open(_ format: String, _ arguments: [String] = []) throws -> URL {
         let samples = ProcessInfo.processInfo.environment["EO_SAMPLES_DIR"].map { URL(fileURLWithPath: $0) }
             ?? URL(fileURLWithPath: #filePath).appendingPathComponent("../../../document-templates/sample").standardized
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -174,8 +219,8 @@ final class DocumentsUITests: XCTestCase {
         let url = folder.appendingPathComponent("sample.\(format)")
         try FileManager.default.copyItem(at: samples.appendingPathComponent("sample.\(format)"), to: url)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
-        launch(["-EOOpenFile", url.path])
-        XCTAssertTrue(wait(timeout: openTimeout) { self.app.buttons["editor.edit"].exists || self.app.buttons["editor.readOnly"].exists },
+        launch(["-EOOpenFile", url.path] + arguments)
+        XCTAssertTrue(wait(timeout: openTimeout) { ["editor.edit", "editor.done", "editor.readOnly"].contains { self.app.buttons[$0].exists } },
                       "didn't open")
         return url
     }
@@ -183,7 +228,7 @@ final class DocumentsUITests: XCTestCase {
     /// A point in the body text of the sample's first page, at "are key" in "Text editors are key
     /// tools" (on an iPhone in portrait); points from the canvas' top left, as the keyboard shrinks it
     private func textPoint(dx: CGFloat = 0, dy: CGFloat = 0) -> XCUICoordinate {
-        app.textViews.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 92 + dx, dy: 231 + dy))
+        canvas.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 92 + dx, dy: 231 + dy))
     }
 
     /// A command of the edit menu
@@ -235,10 +280,10 @@ final class DocumentsUITests: XCTestCase {
         }
     }
 
-    // MARK: - docx
+    // MARK: - Zip
 
-    /// word/document.xml of a docx, through the zip's central directory (stored or deflated)
-    private func documentXML(_ url: URL) throws -> String {
+    /// A file of a docx, xlsx or pptx, through the zip's central directory (stored or deflated)
+    private func zipEntry(_ url: URL, _ entryName: String) throws -> String {
         let zip = [UInt8](try Data(contentsOf: url))
         func uint(_ at: Int, _ size: Int) -> Int { (0..<size).reduce(0) { $0 | Int(zip[at + $1]) << (8 * $1) } }
         guard let end = stride(from: zip.count - 22, through: 0, by: -1).first(where: { uint($0, 4) == 0x06054b50 })
@@ -249,7 +294,7 @@ final class DocumentsUITests: XCTestCase {
             let nameLength = uint(entry + 28, 2), local = uint(entry + 42, 4)
             let name = String(decoding: zip[(entry + 46)..<(entry + 46 + nameLength)], as: UTF8.self)
             entry += 46 + nameLength + uint(entry + 30, 2) + uint(entry + 32, 2)
-            guard name == "word/document.xml" else { continue }
+            guard name == entryName else { continue }
             let start = local + 30 + uint(local + 26, 2) + uint(local + 28, 2)
             let content = Array(zip[start..<(start + compressed)])
             guard method == 8 else { return String(decoding: content, as: UTF8.self) }

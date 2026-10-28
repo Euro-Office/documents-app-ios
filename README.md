@@ -37,7 +37,7 @@ xcrun simctl launch booted eu.eurooffice.documents -EOOpenFile "$PWD/../document
 
 ## UI tests
 
-`DocumentsUITests` touches the app as a user does: zoom in the viewer, typing and saving, the edit menu and undo, new documents and templates, read-only spreadsheets, the title menu (export, duplicate, print) and back to the launch view or browser. The tests open copies of document-templates' samples, `../document-templates/sample` as in MobileEditors' checkout, or `EO_SAMPLES_DIR`:
+`DocumentsUITests` touches the app as a user does: zoom in the viewer, typing and saving, the keyboard's capitalization, a selected shape taking no text, the edit menu and undo, new documents and templates, read-only spreadsheets, the title menu (export, duplicate, print) and back to the launch view or browser. It finds the editor's controls by their identifiers (`editor.canvas` with the zoom as value, `editor.edit`, `editor.done`, `editor.undo`, `editor.redo`, `editor.readOnly`, `editor.back`). The tests open copies of document-templates' samples, `../document-templates/sample` as in MobileEditors' checkout, or `EO_SAMPLES_DIR`:
 
 ```sh
 TEST_RUNNER_EO_SAMPLES_DIR=<document-templates>/sample xcodebuild test -project Documents.xcodeproj -scheme Documents \
