@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Euro-Office contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import EditorsUI
 import UIKit
 
 @main
@@ -8,7 +9,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        UISceneConfiguration(name: "Default", sessionRole: connectingSceneSession.role)
+        let role = connectingSceneSession.role
+        guard role == .windowExternalDisplayNonInteractive else { return UISceneConfiguration(name: "Default", sessionRole: role) }
+        // An external display shows the slideshow's slides, the device the presenter view
+        let configuration = UISceneConfiguration(name: nil, sessionRole: role)
+        configuration.delegateClass = SlideshowSceneDelegate.self
+        return configuration
     }
 
     /// File > New… with Cmd-N

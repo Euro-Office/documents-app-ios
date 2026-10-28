@@ -234,6 +234,108 @@ final class DocumentsUITests: XCTestCase {
         attach("closed")
     }
 
+    // MARK: - Presentations
+
+    /// "+" adds a slide with a layout after the current one; typing into its title is saved
+    func testAddSlideAndTypeTitle() throws {
+        let url = try open("pptx")
+        let slideCount = try slideFiles(url).count
+        XCTAssertTrue(app.descendants(matching: .any)["slides.thumbnail.0"].waitForExistence(timeout: 10), "no navigator")
+        attach("slides")
+        app.buttons["editor.edit"].tap()
+        if app.buttons["Continue"].waitForExistence(timeout: 5) { app.buttons["Continue"].tap() }
+        app.buttons["slides.add"].tap()
+        let layout = app.buttons.matching(NSPredicate(format: "label == 'Title and Content'")).firstMatch
+        XCTAssertTrue(layout.waitForExistence(timeout: 30), "no layouts")
+        attach("layouts")
+        layout.tap()
+        let added = app.descendants(matching: .any)["slides.thumbnail.1"]
+        XCTAssertTrue(wait(timeout: 30) { added.exists && added.isSelected }, "not on the new slide")
+        attach("added")
+
+        // The title's placeholder, at the slide's top
+        slidePoint(x: 0.3, y: 0.15).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        app.typeText("Kiwi Slide")
+        attach("typed")
+        app.buttons["editor.done"].tap()
+        app.buttons["editor.back"].tap()
+        XCTAssertTrue(wait(timeout: 30) {
+            let slides = (try? self.slideFiles(url)) ?? []
+            return slides.count == slideCount + 1 && slides.contains { $0.contains("Kiwi Slide") }
+        }, "not saved")
+    }
+
+    /// The navigator's menu duplicates and skips slides; the inspector shows the slide's tab while nothing is selected
+    func testSlideMenuAndInspector() throws {
+        let url = try open("pptx")
+        let slideCount = try slideFiles(url).count
+        app.buttons["editor.edit"].tap()
+        let first = app.descendants(matching: .any)["slides.thumbnail.0"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10), "no navigator")
+        first.press(forDuration: 1)
+        XCTAssertTrue(menuItem("Duplicate").waitForExistence(timeout: 10), "no slide menu")
+        attach("slide menu")
+        menuItem("Duplicate").tap()
+        let second = app.descendants(matching: .any)["slides.thumbnail.1"]
+        XCTAssertTrue(wait(timeout: 30) { second.isSelected }, "not duplicated")
+        second.press(forDuration: 1)
+        XCTAssertTrue(menuItem("Skip Slide").waitForExistence(timeout: 10), "no slide menu")
+        menuItem("Skip Slide").tap()
+        XCTAssertTrue(wait(timeout: 30) { (second.value as? String) == "Skipped" }, "not skipped")
+        attach("skipped")
+
+        app.buttons["editor.format"].tap()
+        XCTAssertTrue(app.buttons["inspector.slide.layout"].waitForExistence(timeout: 10), "no slide tab")
+        XCTAssertTrue(app.switches["inspector.slide.skip"].waitForExistence(timeout: 10))
+        attach("slide tab")
+        app.buttons["inspector.close"].tap()
+        app.buttons["editor.done"].tap()
+        app.buttons["editor.back"].tap()
+        XCTAssertTrue(wait(timeout: 30) {
+            let slides = (try? self.slideFiles(url)) ?? []
+            return slides.count == slideCount + 1 && slides.filter { $0.contains("show=\"0\"") }.count == 1
+        }, "not saved")
+    }
+
+    /// "+" inserts a shape on the slide, selected, with the shape's tab in the inspector
+    func testInsertShapeOnSlide() throws {
+        let url = try open("pptx")
+        let ellipses = { (try? self.slideFiles(url).first)?.components(separatedBy: "prst=\"ellipse\"").count ?? 0 }
+        let before = ellipses()
+        app.buttons["editor.edit"].tap()
+        app.buttons["editor.insert"].tap()
+        let tabs = app.segmentedControls["inspector.insert.tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 10), "no insert popover")
+        tabs.buttons.element(boundBy: 1).tap()
+        app.buttons["inspector.insert.ellipse"].tap()
+        app.buttons["editor.format"].tap()
+        XCTAssertTrue(app.buttons["inspector.fill.none"].waitForExistence(timeout: 10), "no shape tab")
+        attach("shape")
+        app.buttons["inspector.close"].tap()
+        app.buttons["editor.done"].tap()
+        app.buttons["editor.back"].tap()
+        XCTAssertTrue(wait(timeout: 30) { ellipses() > before }, "not saved")
+    }
+
+    /// Play shows the slideshow: a tap goes on, the presenter view shows the next slide and the notes, the close button ends it
+    func testSlideshow() throws {
+        try open("pptx")
+        app.buttons["slides.play"].tap()
+        let status = app.staticTexts["slides.show.status"]
+        XCTAssertTrue(app.buttons["slides.show.close"].waitForExistence(timeout: 30), "no slideshow")
+        attach("slideshow")
+        app.descendants(matching: .any)["slides.show"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+        app.buttons["slides.show.presenter"].tap()
+        XCTAssertTrue(wait { (status.label as String).hasPrefix("2 of") }, "didn't go on: \(status.label)")
+        XCTAssertTrue(app.images["slides.show.next"].exists)
+        sleep(8)
+        attach("presenter")
+        app.buttons["slides.show.close"].tap()
+        XCTAssertTrue(wait { !self.app.buttons["slides.show.close"].exists && self.app.buttons["slides.play"].isHittable }, "slideshow stays")
+        attach("ended")
+    }
+
     // MARK: - Helpers
 
     private var canvas: XCUIElement { app.descendants(matching: .any)["editor.canvas"].firstMatch }
@@ -291,6 +393,15 @@ final class DocumentsUITests: XCTestCase {
         return canvas.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: gap + x * scale, dy: top + y * scale))
     }
 
+    /// A point of the shown slide, relative to its size: the canvas fits the 16:9 slide to its
+    /// width, 16 points from its edges, in the middle of the space between the bar and the navigator
+    private func slidePoint(x: CGFloat, y: CGFloat) -> XCUICoordinate {
+        let frame = canvas.frame, top = app.navigationBars.firstMatch.frame.maxY
+        let width = frame.width - 32, height = width * 9 / 16
+        let slideTop = (top + frame.maxY - height) / 2 - frame.minY
+        return canvas.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 16 + x * width, dy: slideTop + y * height))
+    }
+
     /// A command of the edit menu
     private func menuItem(_ title: String) -> XCUIElement {
         app.menuItems[title].exists ? app.menuItems[title] : app.buttons[title]
@@ -341,6 +452,11 @@ final class DocumentsUITests: XCTestCase {
     }
 
     // MARK: - Zip
+
+    /// The slides' XML of a pptx
+    private func slideFiles(_ url: URL) throws -> [String] {
+        (1...100).lazy.map { try? self.zipEntry(url, "ppt/slides/slide\($0).xml") }.prefix { $0 != nil }.compactMap { $0 }
+    }
 
     /// Runs that set bold: `<w:b/>` or `<w:b w:val=...>`, not `<w:bCs>`
     private func boldRuns(_ url: URL) throws -> Int {
