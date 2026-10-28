@@ -76,6 +76,50 @@ final class DocumentsUITests: XCTestCase {
         attach("undone")
     }
 
+    func testInspectorMakesTextBold() throws {
+        let url = try open("docx")
+        let boldBefore = try boldRuns(url)
+        app.buttons["Edit"].tap()
+        // A new simulator's keyboard introduces itself
+        if app.buttons["Continue"].waitForExistence(timeout: 5) { app.buttons["Continue"].tap() }
+        textPoint().doubleTap()
+        XCTAssertTrue(menuItem("Copy").waitForExistence(timeout: 10), "no word selected")
+
+        app.buttons["editor.format"].tap()
+        let bold = app.buttons["inspector.bold"]
+        XCTAssertTrue(bold.waitForExistence(timeout: 10), "no inspector")
+        // The word may be bold already (where the tap lands differs between iPhones): then it is made regular
+        let wasBold = bold.isSelected
+        attach("inspector")
+        bold.tap()
+        XCTAssertTrue(wait { bold.isSelected != wasBold }, "bold didn't change")
+        attach("bold")
+        app.buttons["inspector.close"].tap()
+
+        // Bold and not bold are both written as runs' properties
+        app.buttons["Documents"].tap()
+        XCTAssertTrue(wait(timeout: 30) { ((try? self.boldRuns(url)) ?? 0) > boldBefore }, "bold not saved")
+    }
+
+    func testInsertTable() throws {
+        try open("docx")
+        app.buttons["Edit"].tap()
+        if app.buttons["Continue"].waitForExistence(timeout: 5) { app.buttons["Continue"].tap() }
+        textPoint().tap()
+
+        app.buttons["editor.insert"].tap()
+        let insert = app.buttons["inspector.insert.table"]
+        XCTAssertTrue(insert.waitForExistence(timeout: 10), "no insert popover")
+        attach("insert")
+        insert.tap()
+        XCTAssertTrue(wait { !insert.exists }, "popover stays")
+
+        // In the table: the inspector starts with the table's tab
+        app.buttons["editor.format"].tap()
+        XCTAssertTrue(app.buttons["inspector.table.rowBelow"].waitForExistence(timeout: 10), "no table tab")
+        attach("table")
+    }
+
     func testCreateDocument() throws {
         showNew()
         app.buttons["Document"].tap()
@@ -194,6 +238,12 @@ final class DocumentsUITests: XCTestCase {
     }
 
     // MARK: - docx
+
+    /// Runs that set bold: `<w:b/>` or `<w:b w:val=...>`, not `<w:bCs>`
+    private func boldRuns(_ url: URL) throws -> Int {
+        let xml = try documentXML(url)
+        return xml.components(separatedBy: "<w:b/>").count + xml.components(separatedBy: "<w:b ").count - 2
+    }
 
     /// word/document.xml of a docx, through the zip's central directory (stored or deflated)
     private func documentXML(_ url: URL) throws -> String {
